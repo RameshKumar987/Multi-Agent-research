@@ -93,8 +93,9 @@ class ReviewerAgent:
         model = settings.gemini_model
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{model}:generateContent?key={api_key}"
+            f"{model}:generateContent"
         )
+        headers = {"x-goog-api-key": api_key}
 
         payload = {
             "contents": [
@@ -128,7 +129,7 @@ class ReviewerAgent:
 
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
-                response = await client.post(url, json=payload)
+                response = await client.post(url, json=payload, headers=headers)
                 response.raise_for_status()
                 response_json = response.json()
 

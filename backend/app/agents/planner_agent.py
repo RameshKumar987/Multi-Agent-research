@@ -67,7 +67,8 @@ class PlannerAgent:
         """
         api_key = settings.gemini_api_key
         model = settings.gemini_model
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        headers = {"x-goog-api-key": api_key}
 
         payload = {
             "contents": [
@@ -98,7 +99,7 @@ class PlannerAgent:
         output_tokens = 0
 
         async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(url, json=payload)
+            response = await client.post(url, json=payload, headers=headers)
             response.raise_for_status()
             response_json = response.json()
 

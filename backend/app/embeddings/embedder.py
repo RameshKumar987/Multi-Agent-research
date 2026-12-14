@@ -27,7 +27,7 @@ async def get_embedding(text: str, task_type: str = "retrieval_document") -> lis
     if task_type == "retrieval_query":
         api_task_type = "RETRIEVAL_QUERY"
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent?key={api_key}"
+    url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent"
     payload = {
         "content": {
             "parts": [{"text": clean_text}]
@@ -37,7 +37,8 @@ async def get_embedding(text: str, task_type: str = "retrieval_document") -> lis
     }
 
     headers = {
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        "x-goog-api-key": api_key
     }
 
     async with httpx.AsyncClient(timeout=10.0) as client:

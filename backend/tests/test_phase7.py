@@ -3,6 +3,7 @@ import asyncio
 import json
 from unittest.mock import AsyncMock, patch, MagicMock
 from app.agents.planner_agent import PlannerAgent
+from app.agents.research_agent import ResearchAgent
 from app.core.pricing import calculate_llm_cost
 from app.core.config import settings
 
@@ -119,6 +120,64 @@ class TestPhase7CostAndFallback(unittest.IsolatedAsyncioTestCase):
                 # total: 0.000042
                 self.assertAlmostEqual(total_cost, 0.000042, places=9)
                 print(f"Cost aggregated correctly: ${total_cost:.8f}")
+
+    async def test_gemini_function_response_uses_supported_role_and_header_auth(self):
+        with patch.object(settings, "gemini_api_key", "mock_gemini_key"):
+            first_response = MagicMock()
+            first_response.json.return_value = {
+                "candidates": [{
+                    "content": {
+                        "role": "model",
+                        "parts": [{
+                            "functionCall": {
+                                "name": "web_search",
+                                "args": {"query": "What causes rain?"},
+                            }
+                        }],
+                    }
+                }]
+            }
+            second_response = MagicMock()
+            second_response.json.return_value = {
+                "candidates": [{
+                    "content": {
+                        "parts": [{"text": "Rain forms through condensation."}]
+                    }
+                }]
+            }
+
+            with patch(
+                "app.agents.research_agent.web_search",
+                new_callable=AsyncMock,
+                return_value={"results": [{"url": "https://example.com"}]},
+            ), patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+                mock_post.side_effect = [first_response, second_response]
+                result = await ResearchAgent()._run_gemini("What causes rain?")
+
+            self.assertEqual(result["answer"], "Rain forms through condensation.")
+            self.assertEqual(len(result["sources"]), 1)
+            self.assertEqual(mock_post.call_count, 2)
+            for call in mock_post.call_args_list:
+                self.assertNotIn("key=", call.args[0])
+                self.assertEqual(
+                    call.kwargs["headers"]["x-goog-api-key"],
+                    "mock_gemini_key",
+                )
+
+            second_turn = mock_post.call_args_list[1].kwargs["json"]["contents"]
+            function_response = second_turn[-1]
+            self.assertEqual(function_response["role"], "user")
+            self.assertIn("functionResponse", function_response["parts"][0])
+            second_payload = mock_post.call_args_list[1].kwargs["json"]
+            self.assertNotIn("tools", second_payload)
+            self.assertIn(
+                "The web_search tool has already been called",
+                second_payload["systemInstruction"]["parts"][0]["text"],
+            )
+            self.assertEqual(
+                second_payload["toolConfig"]["functionCallingConfig"]["mode"],
+                "NONE",
+            )
 
 
 if __name__ == "__main__":

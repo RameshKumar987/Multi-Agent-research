@@ -63,7 +63,8 @@ class ResearchAgent:
         """
         api_key = settings.gemini_api_key
         model = settings.gemini_model
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        headers = {"x-goog-api-key": api_key}
 
         # Define the tool in Gemini API format
         gemini_tools = [{
@@ -109,7 +110,7 @@ class ResearchAgent:
 
         async with httpx.AsyncClient(timeout=30.0) as client:
             # First turn: Ask the model if it needs the search tool
-            response = await client.post(url, json=payload)
+            response = await client.post(url, json=payload, headers=headers)
             response.raise_for_status()
             response_json = response.json()
 
@@ -160,7 +161,7 @@ class ResearchAgent:
             contents.append(content)
             # Turn 3: Tool response
             contents.append({
-                "role": "tool",
+                "role": "user",
                 "parts": [{
                     "functionResponse": {
                         "name": tool_name,
@@ -169,16 +170,27 @@ class ResearchAgent:
                 }]
             })
 
-            # Prepare payload for second turn to get the final answer
+            # Disable further tool calls so this turn produces the final answer.
             second_payload = {
                 "contents": contents,
                 "systemInstruction": {
-                    "parts": [{"text": self.system_prompt}]
+                    "parts": [{
+                        "text": (
+                            f"{self.system_prompt}\n"
+                            "The web_search tool has already been called. "
+                            "Do not request it again; synthesize the final answer "
+                            "using the supplied search results."
+                        )
+                    }]
                 },
-                "tools": gemini_tools
+                "toolConfig": {
+                    "functionCallingConfig": {
+                        "mode": "NONE"
+                    }
+                }
             }
 
-            second_response = await client.post(url, json=second_payload)
+            second_response = await client.post(url, json=second_payload, headers=headers)
             second_response.raise_for_status()
             second_response_json = second_response.json()
 
